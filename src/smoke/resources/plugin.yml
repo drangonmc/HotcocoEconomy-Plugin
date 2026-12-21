@@ -1,0 +1,12 @@
+name: EconomyProbe
+main: cn.hotcoco.probe.EconomyProbe
+version: '1'
+api-version: '26.3'
+folia-supported: true
+depend: [HotcocoEconomy]
+commands:
+  economyprobe:
+    permission: economyprobe.admin
+permissions:
+  economyprobe.admin:
+    default: op

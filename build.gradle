@@ -1,0 +1,83 @@
+plugins {
+    id 'java-library'
+}
+
+group = 'cn.hotcoco.economy'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+    maven {
+        url = uri('https://repo.bacteriawa.com/repository/maven-public/')
+        content { includeGroup 'fun.bm.lophine' }
+    }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+configurations {
+    serverApi
+    compileOnly.extendsFrom serverApi
+    testImplementation.extendsFrom serverApi
+}
+
+def sdk = file('libs/HotcocoAPI-0.2.0-sdk.jar')
+dependencies {
+    serverApi files(sdk)
+    serverApi('fun.bm.lophine:lophine-api:26.3.build.1094-stable') { transitive = false }
+    serverApi 'net.kyori:adventure-api:5.2.0'
+    serverApi 'org.yaml:snakeyaml:2.2'
+    testImplementation 'org.xerial:sqlite-jdbc:3.49.1.0'
+    testImplementation 'com.google.guava:guava:33.6.0-jre'
+    testImplementation 'com.google.code.gson:gson:2.14.0'
+    testImplementation platform('org.junit:junit-bom:5.14.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+compileJava.doFirst {
+    if (!sdk.isFile()) throw new GradleException('请把 HotcocoAPI-0.2.0-sdk.jar 放进 libs，详见 README.md')
+}
+
+processResources {
+    def release = project.version.toString()
+    inputs.property('version', release)
+    filteringCharset = 'UTF-8'
+    filesMatching('plugin.yml') { expand(version: release) }
+}
+
+test {
+    useJUnitPlatform()
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.register('sdkJar', Jar) {
+    archiveClassifier = 'sdk'
+    from sourceSets.main.output.classesDirs
+    include 'cn/hotcoco/economy/api/**'
+}
+assemble.dependsOn sdkJar
+
+// 实际加载的试验插件仅编译依赖 SDK，正式包不包含测试代码。
+sourceSets {
+    smoke {
+        compileClasspath = configurations.serverApi + files(tasks.named('sdkJar'))
+    }
+}
+tasks.register('smokeJar', Jar) {
+    archiveClassifier = 'smoke'
+    from sourceSets.smoke.output
+}
+check.dependsOn smokeClasses
+
+wrapper {
+    gradleVersion = '9.8.2'
+    distributionSha256Sum = '21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607'
+}

@@ -1,0 +1,33 @@
+# HotcocoEconomy 0.1 · 修改后完整重启。金额用引号包住，保留精度。
+# 默认库沿用 HotcocoAPI。调整 default-sql 前务必备份并迁移数据。
+default-currency: coin
+# 例 world-defaults: {world_nether: point}。切换世界只改变省略币种时的选择。
+world-defaults: {}
+page-size: 10
+allow-offline-pay: true
+prefix: '钱包'
+
+# 复制一段即可增加币种。编号用小写英文开头，可带数字、下划线、短横线。
+# 同一编号一旦使用就不能改小数位。改显示名请改 name，改编号会产生新钱包。
+# initial 仅在玩家首次领取这个币种的钱包时发放。银行始终从零开始。
+currencies:
+  coin:
+    name: 金币
+    decimals: 2
+    initial: '100.00'
+    maximum: '1000000000.00'
+    transferable: true
+    min-payment: '0.01'
+    max-payment: '1000000.00'
+    ranked: true
+    public-balance: true
+  point:
+    name: 积分
+    decimals: 0
+    initial: '0'
+    maximum: '1000000000'
+    transferable: false
+    min-payment: '1'
+    max-payment: '1000000000'
+    ranked: false
+    public-balance: false
