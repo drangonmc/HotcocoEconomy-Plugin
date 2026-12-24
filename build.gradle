@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'cn.hotcoco.economy'
-version = '0.1.0'
+version = '0.1.1'
 
 repositories {
     mavenCentral()
@@ -55,6 +55,7 @@ processResources {
 
 test {
     useJUnitPlatform()
+    inputs.files('src/main/resources/plugin.yml', 'src/smoke/resources/plugin.yml')
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 

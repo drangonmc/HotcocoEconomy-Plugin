@@ -10,7 +10,6 @@ import cn.hotcoco.economy.storage.Ledger;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -21,7 +20,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.*;
+import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.logging.Level;
 
@@ -37,12 +36,14 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
         try {
             saveDefaultConfig();
             config = Settings.read(Files.readString(getDataFolder().toPath().resolve("config.yml")));
-            HotcocoAPI api = getServer().getServicesManager().load(HotcocoAPI.class);
-            if (api == null || !getServer().getPluginManager().isPluginEnabled("HotcocoAPI"))
+            if (!getServer().getPluginManager().isPluginEnabled("HotcocoAPI"))
                 throw new IllegalStateException("请先安装并启用 HotcocoAPI 0.2.0");
+            HotcocoAPI api = getServer().getServicesManager().load(HotcocoAPI.class);
+            if (api == null) throw new IllegalStateException("HotcocoAPI 尚未提供服务，请检查前置的启动日志");
             var db = api.databases(this).sql();
             if (!db.enabled()) throw new IllegalStateException("HotcocoAPI 的默认数据库未启用");
-            registration = api.commands().register(this, "economy", "钱包、转账和排行榜", "hotcocoeconomy.use", this);
+            registration = api.commands().register(this, WalletCommands.FEATURE, "钱包、转账和排行榜",
+                    "hotcocoeconomy.use", this);
             getServer().getPluginManager().registerEvents(this, this);
             Ledger.open(db, config).whenComplete((service, error) -> {
                 if (!isEnabled()) return;
@@ -68,7 +69,8 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
         var registry = getServer().getServicesManager();
         registry.register(OnlinePermissions.class, players, this, ServicePriority.Normal);
         registry.register(Economy.class, ledger, this, ServicePriority.Normal);
-        getLogger().info("经济服务就绪，已启用 " + config.currencies().size() + " 个币种。输入 /money help 查看命令。");
+        getLogger().info("经济服务就绪，已启用 " + config.currencies().size() + " 个币种。输入 "
+                + WalletCommands.ROOT + " help 查看命令。");
     }
 
     private void fail(Throwable failure) {
@@ -83,29 +85,13 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
 
     @Override public void onDisable() {
         commands = null;
-        if (registration != null) registration.close();
+        if (registration != null) {
+            registration.close();
+            registration = null;
+        }
         getServer().getServicesManager().unregisterAll(this);
         if (ledger != null) ledger.close();
         if (players != null) players.close();
-    }
-
-    @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        execute(sender, expand(cmd, args));
-        return true;
-    }
-
-    @Override public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
-        String prefix = args.length > 0 ? args[args.length - 1].toLowerCase(Locale.ROOT) : "";
-        return suggest(sender, expand(cmd, args)).stream()
-                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
-    }
-
-    private static List<String> expand(Command cmd, String[] args) {
-        var result = new ArrayList<String>();
-        if (cmd.getName().equals("pay")) result.add("pay");
-        if (cmd.getName().equals("baltop")) result.add("top");
-        Collections.addAll(result, args);
-        return result;
     }
 
     private static Caller caller(CommandSender sender) {
@@ -118,7 +104,7 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
     @Override public List<String> suggest(CommandSender sender, List<String> args) {
         var router = commands;
         if (router == null) return List.of();
-        return router.suggest(caller(sender), args, args.size() == 2 ? players.names() : List.of());
+        return router.suggest(caller(sender), args, players::names);
     }
 
     @Override public void execute(CommandSender sender, List<String> args) {
@@ -132,7 +118,7 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
         router.run(who, args.toArray(String[]::new)).whenComplete((reply, error) -> {
             if (error != null) {
                 Throwable reason = cause(error);
-                if (reason instanceof IllegalArgumentException) send(sender, reason.getMessage());
+                if (reason instanceof UserInputException) send(sender, reason.getMessage());
                 else {
                     getLogger().log(Level.WARNING, "处理钱包指令失败", reason);
                     send(sender, reason instanceof Unconfirmed ? reason.getMessage()

@@ -1,5 +1,6 @@
 package cn.hotcoco.economy.config;
 
+import cn.hotcoco.economy.UserInputException;
 import cn.hotcoco.economy.api.Currency;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -26,7 +27,7 @@ public record Settings(Map<String, Currency> currencies, String primary, Map<Str
 
     public Currency currency(String id) {
         Currency unit = currencies.get(id.toLowerCase(Locale.ROOT));
-        if (unit == null) throw new IllegalArgumentException("没有这个币种，请用 /money list 查看");
+        if (unit == null) throw new UserInputException("没有这个币种，请用 /hotcoco economy list 查看");
         return unit;
     }
 

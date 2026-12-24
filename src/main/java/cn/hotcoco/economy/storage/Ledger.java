@@ -1,6 +1,7 @@
 package cn.hotcoco.economy.storage;
 
 import cn.hotcoco.api.sql.SqlDatabase;
+import cn.hotcoco.economy.UserInputException;
 import cn.hotcoco.economy.api.*;
 import cn.hotcoco.economy.api.Currency;
 import cn.hotcoco.economy.config.Settings;
@@ -79,13 +80,15 @@ public final class Ledger implements Economy, AutoCloseable {
 
     @Override public CompletableFuture<Optional<Account>> findPlayer(String nameOrUuid) {
         if (nameOrUuid.length() == 36) {
-            var id = Account.player(UUID.fromString(nameOrUuid));
+            Account id;
+            try { id = Account.player(UUID.fromString(nameOrUuid)); }
+            catch (IllegalArgumentException invalid) { throw new UserInputException("请输入玩家名或完整 UUID"); }
             return sql.database().queryOne("SELECT account_id FROM " + sql.wallets + " WHERE account_id=?",
                     row -> id, id.key());
         }
         return sql.database().query("SELECT account_id FROM " + sql.wallets + " WHERE lookup_key=? LIMIT 2",
                 row -> new Account(row.getString(1)), nameOrUuid.toLowerCase(Locale.ROOT)).thenApply(matches -> {
-            if (matches.size() > 1) throw new IllegalArgumentException("有重名记录，请使用完整 UUID");
+            if (matches.size() > 1) throw new UserInputException("有重名记录，请使用完整 UUID");
             return matches.stream().findFirst();
         });
     }
@@ -121,14 +124,14 @@ public final class Ledger implements Economy, AutoCloseable {
         return sql.database().update("UPDATE " + sql.wallets
                 + " SET accepts=COALESCE(?,accepts), notices=COALESCE(?,notices) WHERE account_id=?",
                 accepts, notices, player.key()).thenApply(count -> {
-            if (count == 0) throw new IllegalArgumentException("找不到钱包");
+            if (count == 0) throw new UserInputException("找不到钱包");
             return null;
         });
     }
 
     @Override public CompletableFuture<List<Standing>> top(String currency, int page) {
         Currency coin = config.currency(currency);
-        if (!coin.ranked()) throw new IllegalArgumentException("服主没有开放这个币种的排行榜");
+        if (!coin.ranked()) throw new UserInputException("服主没有开放这个币种的排行榜");
         return sql.database().query("SELECT f.account_id,w.label,f.amount FROM " + sql.funds
                 + " f JOIN " + sql.wallets + " w ON w.account_id=f.account_id"
                 + " WHERE f.currency_id=? AND f.personal=1 ORDER BY f.amount DESC,f.account_id LIMIT ? OFFSET ?",
@@ -155,7 +158,7 @@ public final class Ledger implements Economy, AutoCloseable {
     }
 
     private int offset(int page) {
-        if (page < 1 || page > 10000) throw new IllegalArgumentException("页码应为 1 到 10000");
+        if (page < 1 || page > 10000) throw new UserInputException("页码应为 1 到 10000");
         return (page - 1) * config.pageSize();
     }
 

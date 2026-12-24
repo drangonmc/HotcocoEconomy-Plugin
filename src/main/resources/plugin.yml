@@ -6,14 +6,6 @@ description: 多币种钱包、转账、排行榜和插件间结算
 api-version: '26.3'
 folia-supported: true
 depend: [HotcocoAPI]
-commands:
-  money:
-    description: 打开钱包，输入 /money help 查看功能
-    aliases: [eco, balance, bal]
-  pay:
-    description: 向其他玩家付款
-  baltop:
-    description: 查看财富排行榜
 permissions:
   hotcocoeconomy.use:
     default: true

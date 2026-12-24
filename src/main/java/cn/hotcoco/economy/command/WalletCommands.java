@@ -1,5 +1,6 @@
 package cn.hotcoco.economy.command;
 
+import cn.hotcoco.economy.UserInputException;
 import cn.hotcoco.economy.api.*;
 import cn.hotcoco.economy.api.Currency;
 import cn.hotcoco.economy.config.Settings;
@@ -10,8 +11,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public final class WalletCommands {
+    public static final String FEATURE = "economy";
+    public static final String ROOT = "/hotcoco " + FEATURE;
+    private static final List<String> SETTINGS = List.of("receive", "notify");
+    private static final List<String> SWITCHES = List.of("on", "off");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
     private static final List<String> ACTIONS = List.of("balance", "list", "pay", "top", "settings", "history",
@@ -51,29 +57,29 @@ public final class WalletCommands {
                 case "pay", "give", "take", "set" -> payments.change(caller, action, args);
                 case "receipt" -> receipt(args);
                 default -> args.length == 1 ? balance(caller, new String[]{"balance", args[0]})
-                        : reply("请用 /money help 查看命令");
+                        : reply("请用 " + ROOT + " help 查看命令");
             };
-        } catch (IllegalArgumentException bad) {
+        } catch (UserInputException bad) {
             return reply(bad.getMessage());
         }
     }
 
     private CompletableFuture<Reply> balance(Caller caller, String[] args) {
-        if (args.length > 3) return reply("用法 /money balance [玩家或 @s] [币种]");
-        boolean self = args.length < 2 || args[1].equals("@s") || args[1].equalsIgnoreCase(caller.name());
-        boolean admin = caller.allowed("admin.inspect");
-        if (!self && !admin && !caller.allowed("others")) return reply("没有权限查看其他人的余额");
+        if (args.length > 3) return reply("用法 " + balanceUsage(caller));
+        boolean self = args.length < 2 || caller.isSelf(args[1]);
+        boolean admin = caller.canInspect();
+        if (!self && !caller.canViewOthers()) return reply("没有权限查看其他人的余额");
         Currency selected = args.length == 3 ? config.currency(args[2]) : null;
         var account = self ? CompletableFuture.completedFuture(caller.requirePlayer()) : payments.resolve(args[1]);
         return account.thenCompose(economy::wallet).thenApply(result -> {
-            Wallet wallet = result.orElseThrow(() -> new IllegalArgumentException("钱包尚未开通"));
+            Wallet wallet = result.orElseThrow(() -> new UserInputException("钱包尚未开通"));
             var lines = new StringJoiner("\n");
             for (Currency coin : economy.currencies().values()) {
                 if (selected != null && !coin.equals(selected)) continue;
                 if (self || admin || coin.publicBalance())
                     lines.add(coin.id() + " · " + coin.format(wallet.balances().get(coin.id())));
             }
-            if (args.length == 0) lines.add("/money help · 查看转账、排行和设置");
+            if (args.length == 0) lines.add(ROOT + " help · 查看可用命令");
             return new Reply(wallet.name() + " 的钱包\n" + (lines.length() == 0 ? "余额未公开" : lines.toString()));
         });
     }
@@ -90,7 +96,7 @@ public final class WalletCommands {
     }
 
     private CompletableFuture<Reply> top(Caller caller, String[] args) {
-        if (args.length > 3) return reply("用法 /money top [币种] [页码]");
+        if (args.length > 3) return reply("用法 " + ROOT + " top [币种] [页码]");
         boolean pageOnly = args.length == 2 && args[1].matches("[0-9]+");
         Currency coin = args.length < 2 || pageOnly ? economy.defaultCurrency(caller.world()) : config.currency(args[1]);
         int page = args.length == 3 || pageOnly ? page(args[args.length - 1]) : 1;
@@ -106,12 +112,12 @@ public final class WalletCommands {
     private CompletableFuture<Reply> settings(Caller caller, String[] args) {
         Account player = caller.requirePlayer();
         if (args.length == 1) return economy.wallet(player).thenApply(found -> {
-            var wallet = found.orElseThrow(() -> new IllegalArgumentException("钱包尚未开通"));
+            var wallet = found.orElseThrow(() -> new UserInputException("钱包尚未开通"));
             return new Reply("接收转账 " + state(wallet.accepts()) + " · 到账提醒 " + state(wallet.notices())
-                    + "\n/money settings <receive|notify> <on|off>");
+                    + "\n" + ROOT + " settings <receive|notify> <on|off>");
         });
-        if (args.length != 3 || !Set.of("receive", "notify").contains(args[1]) || !Set.of("on", "off").contains(args[2]))
-            return reply("用法 /money settings <receive|notify> <on|off>");
+        if (args.length != 3 || !SETTINGS.contains(args[1]) || !SWITCHES.contains(args[2]))
+            return reply("用法 " + ROOT + " settings <receive|notify> <on|off>");
         boolean enabled = args[2].equals("on");
         boolean receive = args[1].equals("receive");
         return economy.preferences(player, receive ? enabled : null, receive ? null : enabled)
@@ -119,7 +125,7 @@ public final class WalletCommands {
     }
 
     private CompletableFuture<Reply> history(Caller caller, String[] args) {
-        if (args.length > 2) return reply("用法 /money history [页码]");
+        if (args.length > 2) return reply("用法 " + ROOT + " history [页码]");
         int page = args.length == 2 ? page(args[1]) : 1;
         Account player = caller.requirePlayer();
         return economy.history(player, page).thenApply(rows -> {
@@ -139,16 +145,19 @@ public final class WalletCommands {
     }
 
     private CompletableFuture<Reply> receipt(String[] args) {
-        if (args.length != 2) return reply("用法 /money receipt <完整流水号>");
+        if (args.length != 2) return reply("用法 " + ROOT + " receipt <完整流水号>");
         UUID id;
-        try { id = UUID.fromString(args[1]); }
+        try {
+            id = UUID.fromString(args[1]);
+            if (!id.toString().equalsIgnoreCase(args[1])) return reply("请复制完整的流水号");
+        }
         catch (IllegalArgumentException bad) { return reply("请复制完整的流水号"); }
         return economy.receipt(id).thenApply(found -> {
             if (found.isEmpty()) return new Reply("暂未查到流水，请稍后再核对");
             Receipt row = found.get();
             Order order = row.order();
             return new Reply(TIME.format(Instant.ofEpochMilli(row.timestamp())) + " · "
-                    + (row.success() ? "已入账" : "已拒绝") + " · " + order.actor() + " · " + order.reason()
+                    + (row.success() ? "已入账" : "已拒绝") + " · " + order.actor() + " · " + reason(order)
                     + "\n" + label(order.kind()) + " " + amount(order.currency(), order.amount())
                     + "\n" + order.account().key() + (order.recipient() == null ? "" : " → " + order.recipient().key())
                     + "\n操作账户 " + amount(order.currency(), row.previous()) + " → " + amount(order.currency(), row.balance()));
@@ -171,44 +180,81 @@ public final class WalletCommands {
 
     private static int page(String text) {
         try { return Integer.parseInt(text); }
-        catch (NumberFormatException wrong) { throw new IllegalArgumentException("页码应为整数"); }
+        catch (NumberFormatException wrong) { throw new UserInputException("页码应为整数"); }
     }
 
     private static String state(boolean value) { return value ? "开启" : "关闭"; }
     private static CompletableFuture<Reply> reply(String text) { return CompletableFuture.completedFuture(new Reply(text)); }
 
+    private static String reason(Order order) {
+        // 仅在展示旧版命令流水时补齐路径，保留数据库原文，避免影响重复订单校验。
+        String action = switch (order.kind()) {
+            case TRANSFER -> "pay";
+            case DEPOSIT -> "give";
+            case WITHDRAW -> "take";
+            case SET -> "set";
+        };
+        return order.reason().equals("/" + action) ? ROOT + " " + action : order.reason();
+    }
+
+    private static String balanceUsage(Caller caller) {
+        if (caller.player() == null) return ROOT + " balance <玩家> [币种]";
+        return ROOT + (caller.canViewOthers() ? " balance [玩家或 @s] [币种]" : " balance [@s] [币种]");
+    }
+
     private String help(Caller caller) {
-        var text = new StringJoiner("\n").add("/money balance [玩家或 @s] [币种] · 查余额")
-                .add("/money list · 币种和转账额度");
-        if (permitted(caller, "pay")) text.add("/pay <玩家> <金额> [币种] · 转账");
-        if (permitted(caller, "top")) text.add("/money top [币种] [页码] · 排行榜");
-        if (permitted(caller, "settings")) text.add("/money settings · 收款和通知设置");
-        if (permitted(caller, "history")) text.add("/money history [页码] · 我的收支");
+        var text = new StringJoiner("\n").add(balanceUsage(caller) + " · 查余额")
+                .add(ROOT + " list · 币种和转账额度");
+        if (permitted(caller, "pay")) text.add(ROOT + " pay <玩家> <金额> [币种] · 转账");
+        if (permitted(caller, "top")) text.add(ROOT + " top [币种] [页码] · 排行榜");
+        if (permitted(caller, "settings")) text.add(ROOT + " settings · 收款和通知设置");
+        if (permitted(caller, "history")) text.add(ROOT + " history [页码] · 我的收支");
         for (String action : List.of("give", "take", "set"))
-            if (permitted(caller, action)) text.add("/money " + action + " <玩家> <金额> [币种] · "
+            if (permitted(caller, action)) text.add(ROOT + " " + action + " <玩家> <金额> [币种] · "
                     + switch (action) { case "give" -> "发钱"; case "take" -> "扣钱"; default -> "设定余额"; });
-        if (permitted(caller, "receipt")) text.add("/money receipt <流水号> · 核对交易");
+        if (permitted(caller, "receipt")) text.add(ROOT + " receipt <流水号> · 核对交易");
         return text.toString();
     }
 
-    public List<String> suggest(Caller caller, List<String> args, Collection<String> names) {
+    /** 前置负责前缀匹配。仅在需要并允许补全目标名时读取在线名单。 */
+    public List<String> suggest(Caller caller, List<String> args, Supplier<List<String>> onlineNames) {
         if (args.size() <= 1) return ACTIONS.stream().filter(a -> permitted(caller, a)).toList();
         String action = args.getFirst().toLowerCase(Locale.ROOT);
         if (!permitted(caller, action)) return List.of();
-        if (action.equals("settings")) return switch (args.size()) {
-            case 2 -> List.of("receive", "notify");
-            case 3 -> List.of("on", "off");
+        return switch (action) {
+            case "settings" -> switch (args.size()) {
+                case 2 -> SETTINGS;
+                case 3 -> SETTINGS.contains(args.get(1)) ? SWITCHES : List.of();
+                default -> List.of();
+            };
+            case "top" -> args.size() == 2 ? currencies(Currency::ranked) : List.of();
+            case "balance" -> balanceSuggestions(caller, args, onlineNames);
+            case "pay", "give", "take", "set" -> {
+                boolean pay = action.equals("pay");
+                if (args.size() == 2) yield onlineNames.get().stream()
+                        .filter(name -> !pay || !caller.isSelf(name)).toList();
+                if (args.size() != 4 || (pay && caller.isSelf(args.get(1)))) yield List.of();
+                yield currencies(c -> !pay || c.transferable());
+            }
             default -> List.of();
         };
-        if (action.equals("top") && args.size() == 2)
-            return economy.currencies().values().stream().filter(Currency::ranked).map(Currency::id).toList();
-        if (Set.of("balance", "pay", "give", "take", "set").contains(action)) {
-            if (args.size() == 2) return action.equals("balance") && !caller.allowed("others")
-                    && !caller.allowed("admin.inspect") ? List.of("@s") : List.copyOf(names);
-            if (args.size() == (action.equals("balance") ? 3 : 4))
-                return economy.currencies().values().stream().filter(c -> !action.equals("pay") || c.transferable())
-                        .map(Currency::id).toList();
+    }
+
+    private List<String> balanceSuggestions(Caller caller, List<String> args, Supplier<List<String>> onlineNames) {
+        if (args.size() == 2) {
+            var targets = new ArrayList<String>();
+            if (caller.player() != null) targets.add("@s");
+            if (caller.canViewOthers()) targets.addAll(onlineNames.get());
+            return List.copyOf(targets);
         }
-        return List.of();
+        if (args.size() != 3) return List.of();
+        boolean self = caller.isSelf(args.get(1));
+        if (!self && !caller.canViewOthers()) return List.of();
+        boolean all = self || caller.canInspect();
+        return currencies(c -> all || c.publicBalance());
+    }
+
+    private List<String> currencies(Predicate<Currency> visible) {
+        return config.currencies().values().stream().filter(visible).map(Currency::id).toList();
     }
 }

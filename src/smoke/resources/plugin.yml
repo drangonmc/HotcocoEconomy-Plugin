@@ -1,12 +1,10 @@
 name: EconomyProbe
 main: cn.hotcoco.probe.EconomyProbe
-version: '1'
+version: '2'
 api-version: '26.3'
 folia-supported: true
-depend: [HotcocoEconomy]
-commands:
-  economyprobe:
-    permission: economyprobe.admin
+depend: [HotcocoAPI, HotcocoEconomy]
 permissions:
   economyprobe.admin:
     default: op
+    description: 仅供隔离测试服控制台执行验收

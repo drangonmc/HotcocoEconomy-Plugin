@@ -127,7 +127,7 @@ class EconomyTest {
         var player = new cn.hotcoco.economy.command.Caller(a, "Alice", "world",
                 node -> !node.startsWith("hotcocoeconomy.admin"));
         var op = new cn.hotcoco.economy.command.Caller(null, "Console", null, node -> true);
-        assertFalse(commands.suggest(player, java.util.List.of(""), java.util.List.of()).contains("give"));
+        assertFalse(commands.suggest(player, java.util.List.of(""), java.util.List::of).contains("give"));
         assertTrue(commands.run(player, "give", "Bob", "50").join().text().contains("没有权限"));
         assertTrue(commands.run(player, "balance", "Bob", "point").join().text().contains("未公开"));
         assertTrue(commands.run(player, "pay", "Bob", "12.34").join().text().contains("87.66"));
@@ -194,7 +194,7 @@ class EconomyTest {
         var commands = new cn.hotcoco.economy.command.WalletCommands(economy, Settings.read(SettingsTest.defaults()), id -> true);
         var alice = new cn.hotcoco.economy.command.Caller(a, "Alice", "world", node -> true);
         var bob = new cn.hotcoco.economy.command.Caller(b, "Bob", "world", node -> true);
-        assertTrue(commands.run(alice).join().text().contains("/money help"));
+        assertTrue(commands.run(alice).join().text().contains("/hotcoco economy help"));
         commands.run(alice, "pay", "Bob", "2.50").join();
         assertTrue(commands.run(alice, "history").join().text().contains("转给 Bob"));
         assertTrue(commands.run(bob, "history").join().text().contains("来自 Alice"));
