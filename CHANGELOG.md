@@ -1,5 +1,17 @@
 # HotcocoEconomy 更新记录
 
+## 0.2.0 · 快捷命令与交互帮助
+
+适用 Lophine 26.3、Java 25。**前置需要 HotcocoAPI 0.3.0**。从 0.1.1 升级时，停服备份后替换前置和钱包的旧 JAR，保留两边的配置和数据库。已使用 0.3.0 前置的服务器只需更新钱包。
+
+- 原有 `/hotcoco economy` 全部保留。默认提供 13 个短命令，包括 `/money`、`/pay`、`/pay_coco`、`/history` 和管理员使用的 `/set`。菜单、脚本继续使用统一路径。
+- 统一入口和短命令共用权限、参数补全、交易校验和流水。已占用的名称会跳过。服务器原有的 `/help`、`/give`、`/list` 保留原用途，发钱可用 `/eco give Steve 5`。
+- `/hotcoco economy help` 和 `/money help` 打开同一份渐变帮助。可按钱包、转账和管理分类查看，也可以搜索、翻页、悬停或进入详情。点命令和示例只填入聊天框，发送前仍可检查并修改。
+- 旧配置无需改动。想精简命令可在 `config.yml` 指定 `shortcuts: [money, pay, history]`，填 `shortcuts: []` 可只保留统一入口。完整名单见服主说明。
+- 经济插件对外 SDK 与 0.1.1 相同。原账户、币种、银行、流水和权限节点沿用。
+
+已用 Lophine 26.3 构建 1094 在 Windows 隔离服验证新装、SQLite 和 MySQL 升级、双玩家收支、权限变更、交互帮助和命令冲突。未在 Linux 正式服或高峰负载下验证。
+
 ## 0.1.1 · 统一钱包指令
 
 适用 Lophine 26.3、Java 25 和 HotcocoAPI 0.2.0。

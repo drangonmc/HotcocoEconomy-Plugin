@@ -2,6 +2,7 @@ package cn.hotcoco.economy.config;
 
 import cn.hotcoco.economy.UserInputException;
 import cn.hotcoco.economy.api.Currency;
+import cn.hotcoco.economy.command.Shortcut;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -11,10 +12,11 @@ import java.util.*;
 
 /** 一次性校验整个文件，避免某一项填错时悄悄切换货币或额度。 */
 public record Settings(Map<String, Currency> currencies, String primary, Map<String, String> worlds,
-                       int pageSize, boolean offlinePay, String prefix) {
+                       int pageSize, boolean offlinePay, String prefix, Set<Shortcut> shortcuts) {
     public Settings {
         currencies = Collections.unmodifiableMap(new LinkedHashMap<>(currencies));
         worlds = Map.copyOf(worlds);
+        shortcuts = Set.copyOf(shortcuts);
         if (currencies.isEmpty() || currencies.size() > 64 || !currencies.containsKey(primary)
                 || !currencies.keySet().containsAll(worlds.values()))
             throw new IllegalArgumentException("请定义 1 到 64 种货币，默认币和各世界指定的币种必须存在");
@@ -37,14 +39,14 @@ public record Settings(Map<String, Currency> currencies, String primary, Map<Str
         options.setMaxAliasesForCollections(0);
         try {
             var root = section(new Yaml(new SafeConstructor(options)).load(yaml), "配置");
-            checkKeys(root, "default-currency", "world-defaults", "page-size", "allow-offline-pay", "prefix", "currencies");
+            checkKeys(root, "default-currency", "world-defaults", "page-size", "allow-offline-pay", "prefix", "currencies", "shortcuts");
             var units = new LinkedHashMap<String, Currency>();
             section(root.get("currencies"), "currencies").forEach((id, entry) ->
                     units.put(id, parseCurrency(id, section(entry, id))));
             var worlds = new HashMap<String, String>();
             section(root.get("world-defaults"), "world-defaults").forEach((name, id) -> worlds.put(name, id.toString()));
             return new Settings(units, text(root, "default-currency"), worlds, integer(root, "page-size"),
-                    flag(root, "allow-offline-pay"), text(root, "prefix"));
+                    flag(root, "allow-offline-pay"), text(root, "prefix"), Shortcut.read(root.get("shortcuts")));
         } catch (YAMLException bad) {
             throw new IllegalArgumentException("config.yml 格式有误，请检查缩进和重复项 " + bad.getMessage(), bad);
         }

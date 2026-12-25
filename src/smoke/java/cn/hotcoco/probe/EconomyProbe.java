@@ -1,6 +1,7 @@
 package cn.hotcoco.probe;
 
 import cn.hotcoco.api.HotcocoAPI;
+import cn.hotcoco.api.command.HelpTopic;
 import cn.hotcoco.api.command.HotcocoCommand;
 import cn.hotcoco.api.command.Registration;
 import cn.hotcoco.economy.api.*;
@@ -18,6 +19,8 @@ import java.util.logging.Level;
 public final class EconomyProbe extends JavaPlugin implements HotcocoCommand {
     private static final List<String> ACTIONS = List.of("first", "restart", "race", "permissions", "commands", "disable");
     private static final String PERMISSION = "economyprobe.admin";
+    private static final List<String> SHORTCUTS = List.of("money", "bal", "balance", "eco", "pay",
+            "pay_coco", "baltop", "top", "settings", "history", "take", "set", "receipt");
     private Registration registration;
 
     @Override public void onEnable() {
@@ -38,8 +41,18 @@ public final class EconomyProbe extends JavaPlugin implements HotcocoCommand {
         return sender instanceof ConsoleCommandSender && sender.hasPermission(PERMISSION);
     }
 
-    @Override public List<String> suggest(CommandSender sender, List<String> args) {
-        return allowed(sender) && args.size() <= 1 ? ACTIONS : List.of();
+    @Override public String helpTitle() { return "经济插件验收"; }
+
+    @Override public List<HelpTopic> help() {
+        return ACTIONS.stream().map(action -> HelpTopic.command(action, switch (action) {
+            case "first" -> "在空库建立测试账目";
+            case "restart" -> "核对重启后的余额";
+            case "race" -> "检查并发扣款";
+            case "permissions" -> "检查在线玩家权限";
+            case "commands" -> "核对钱包命令和补全";
+            case "disable" -> "停用经济插件并核对撤销";
+            default -> throw new IllegalArgumentException(action);
+        }).category("验收").permission(PERMISSION).when(ConsoleCommandSender.class::isInstance).build()).toList();
     }
 
     @Override public void execute(CommandSender sender, List<String> args) {
@@ -83,17 +96,21 @@ public final class EconomyProbe extends JavaPlugin implements HotcocoCommand {
         check(complete("economy", "pay", "").isEmpty());
         check(complete("economy", "top", "").equals(List.of("coin")));
         check(complete("economy", "set", "ShopBuyer", "1", "po").equals(List.of("point")));
-        for (String name : List.of("money", "bal", "balance", "eco", "pay", "baltop", "economyprobe")) {
-            check(getServer().getPluginCommand(name) == null);
-            check(getServer().getPluginCommand("hotcocoeconomy:" + name) == null);
+        var map = getServer().getCommandMap();
+        for (String name : SHORTCUTS) {
+            var command = Objects.requireNonNull(map.getCommand(name), name);
+            check(command == map.getCommand("hotcocoeconomy:" + name));
         }
+        for (String reserved : List.of("help", "give", "list", "hotcoco", "economyprobe"))
+            check(map.getCommand("hotcocoeconomy:" + reserved) == null);
+        check(complete("economy", "help", "se").containsAll(List.of("search", "set")));
         var bridge = getServer().getServicesManager().load(HotcocoAPI.class);
         try (var unexpected = bridge.commands().register(this, "EcOnOmY", "重复注册检查", PERMISSION, this)) {
             throw new AssertionError("重名不应注册成功");
         } catch (IllegalArgumentException expected) {
             check(complete("economy", "gi").equals(List.of("give")));
         }
-        getLogger().info("PROBE PASS commands root=HotcocoAPI parallel=0 duplicate=rejected tab=filtered");
+        getLogger().info("PROBE PASS commands root=HotcocoAPI shortcuts=13 duplicate=rejected tab=filtered");
     }
 
     private void verifyDisabled() {
@@ -107,6 +124,10 @@ public final class EconomyProbe extends JavaPlugin implements HotcocoCommand {
         check(!complete("").contains("economy"));
         check(complete("economy", "").isEmpty());
         check(complete("api", "sta").equals(List.of("status")));
+        for (String name : SHORTCUTS) {
+            check(getServer().getCommandMap().getCommand(name) == null);
+            check(getServer().getCommandMap().getCommand("hotcocoeconomy:" + name) == null);
+        }
         check(services.load(wallets) == null);
         check(services.load(permissions) == null);
         getLogger().info("PROBE PASS disable economy=removed api=available");

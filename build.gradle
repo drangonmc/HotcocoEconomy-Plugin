@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'cn.hotcoco.economy'
-version = '0.1.1'
+version = '0.2.0'
 
 repositories {
     mavenCentral()
@@ -23,7 +23,7 @@ configurations {
     testImplementation.extendsFrom serverApi
 }
 
-def sdk = file('libs/HotcocoAPI-0.2.0-sdk.jar')
+def sdk = file('libs/HotcocoAPI-0.3.0-sdk.jar')
 dependencies {
     serverApi files(sdk)
     serverApi('fun.bm.lophine:lophine-api:26.3.build.1094-stable') { transitive = false }
@@ -43,7 +43,7 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 25
 }
 compileJava.doFirst {
-    if (!sdk.isFile()) throw new GradleException('请把 HotcocoAPI-0.2.0-sdk.jar 放进 libs，详见 README.md')
+    if (!sdk.isFile()) throw new GradleException('请把 HotcocoAPI-0.3.0-sdk.jar 放进 libs，详见 README.md')
 }
 
 processResources {

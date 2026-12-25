@@ -1,20 +1,51 @@
-# HotcocoEconomy 0.1.1
+# HotcocoEconomy 0.2.0
 
-适用于 Minecraft Java 26.3 的 Lophine 服务端，使用 Java 25。唯一前置为 [HotcocoAPI 0.2.0](https://github.com/drangonmc/HotcocoAPI-Plugin)。钱包、公共银行、权限组和聊天资料均由本插件提供。无需安装 Vault。
+适用于 Minecraft Java 26.3 的 Lophine 服务端，使用 Java 25。唯一前置为 [HotcocoAPI 0.3.0](https://github.com/drangonmc/HotcocoAPI-Plugin)。钱包、公共银行、权限组和聊天资料均由本插件提供。无需安装 Vault。
 
-## 从 0.1.0 升级
+## 从 0.1.x 升级
 
-**所有钱包操作统一使用 `/hotcoco economy`。** 升级后，本插件不再注册独立指令和短别名。请同步修改服务器菜单、NPC、命令方块和定时发奖脚本中的旧写法，避免旧名称被其他插件接管。
+1. 停服并备份数据库、`plugins/HotcocoAPI` 和 `plugins/HotcocoEconomy`。使用 MySQL 时请另外备份数据库。
+2. 前置升级到 **HotcocoAPI 0.3.0**，钱包升级到 **HotcocoEconomy 0.2.0**。移出两个插件的旧版 JAR，每种只保留一份。已有 0.3.0 前置时只更新钱包。旧服不要覆盖配置目录。
+3. 完整启动，等“经济服务就绪”。用 `/hotcoco economy balance Steve` 查一名老玩家的余额，用 `/hotcoco economy receipt <完整流水号>` 核对旧交易。旧的币种、银行、流水和权限节点照常使用，无需重新开户。
 
-1. 停服并备份。保留 HotcocoAPI 0.2.0、数据库和两个插件原来的配置目录。
-2. 从 `plugins` 取出旧版经济插件，只放入 `HotcocoEconomy-0.1.1.jar`。已有前置时不要用新服整包覆盖原配置。
-3. 启动后输入 `/hotcoco economy help`。用 `/hotcoco economy balance Steve` 核对一名老玩家的余额，再用 `/hotcoco economy receipt <完整流水号>` 核对旧交易。
+**原有 `/hotcoco economy` 命令和脚本继续可用。** 短命令和统一入口共用一个钱包、一份权限和同一笔流水。控制台执行时省略开头的斜杠。
 
-本次保留原币种编号、余额、银行、流水和权限节点，无需重新开户或迁移数据库。控制台执行命令时省略开头的斜杠，例如 `hotcoco economy give Steve 5 coin`。控制台查余额时请带上玩家名。
+## 快速输入
+
+| 统一入口 | 快捷写法 | 用途 |
+| --- | --- | --- |
+| `/hotcoco economy` | `/money` 或 `/eco` | 打开钱包。二者都可接原有的各项子命令 |
+| `/hotcoco economy balance Steve` | `/balance Steve` 或 `/bal Steve` | 查余额，玩家可省略目标 |
+| `/hotcoco economy pay Steve 10` | `/pay Steve 10` 或 `/pay_coco Steve 10` | 转给 Steve 10 个默认币，也可在金额后写币种 |
+| `/hotcoco economy top coin 2` | `/top coin 2` 或 `/baltop coin 2` | 查看财富榜 |
+| `/hotcoco economy history` | `/history` | 查看自己的收支，可加页码 |
+| `/hotcoco economy settings` | `/settings` | 收款和提醒设置 |
+| `/hotcoco economy set Steve 100` | `/set Steve 100` | 管理员直接改余额 |
+| `/hotcoco economy take Steve 5` | `/take Steve 5` | 管理员扣款 |
+| `/hotcoco economy receipt <流水号>` | `/receipt <流水号>` | 管理员核账 |
+| `/hotcoco economy give Steve 5` | `/eco give Steve 5` | 管理员发钱 |
+| `/hotcoco economy list` | `/money list` | 查看币种和额度 |
+
+服务器原有的 `/help`、`/give`、`/list` 保持原用途。若其他插件已经占用一个短命令，钱包会在控制台提示并跳过该名称，统一入口继续可用。菜单、NPC 和定时任务建议始终使用统一入口。
+
+### 选择短命令
+
+0.1.x 的原配置不必改动，缺少下列设置时默认尝试启用全部 13 个名称。需要精简时，把这一行放在经济插件 `config.yml` 的最左侧，删去不需要的名称，停服再启动。填写 `shortcuts: []` 可关闭全部短命令。仅支持列表中的名称，不允许自定义任意根指令。
+
+```yaml
+shortcuts: [money, eco, balance, bal, pay, pay_coco, top, baltop, history, settings, set, take, receipt]
+```
+
+### 交互帮助
+
+- `/hotcoco help` 打开总目录。`/hotcoco economy help`、`/money help` 和 `/eco help` 打开同一份钱包帮助。控制台直接输入 `hotcoco economy` 也会打开钱包帮助。
+- `/hotcoco economy help pay` 查看转账示例。`/hotcoco economy help category 转账` 只看转账分类。`/hotcoco economy help search 到账提醒` 搜索关键词。
+- 悬停查看完整说明。点击业务命令或示例只会填入聊天框。核对目标、金额和币种后再手动发送。帮助中的别名指统一入口下的子命令别名，独立快捷写法见上表。
+- 默认普通玩家可看 6 项，OP 可看 10 项。分类、详情、搜索、拼写建议和 Tab 补全按当前权限筛选。即使保留了旧的详情按钮，撤销权限后也不能用它查看管理项。
 
 ## 第一次开服
 
-1. 先停服。把 `HotcocoAPI-0.2.0.jar` 和 `HotcocoEconomy-0.1.1.jar` 放进 `plugins`。已有前置时只加经济插件，保留原配置和数据库。同一个插件只能留一份。不要把名字带 `sdk` 或 `smoke` 的文件放进去。
+1. 先停服。把 `HotcocoAPI-0.3.0.jar` 和 `HotcocoEconomy-0.2.0.jar` 放进 `plugins`。已有 0.3.0 前置时只加经济插件，保留原配置和数据库。同一个插件只能留一份。不要把名字带 `sdk` 或 `smoke` 的文件放进去。
 2. 启动后等控制台显示“经济服务就绪”。使用 `/hotcoco api status` 查看数据库连接。第一次进入服务器就会获得钱包。
 3. 玩家输入 `/hotcoco economy` 看余额，`/hotcoco economy help` 看命令。两名玩家都进过服后，可以用 `/hotcoco economy pay Steve 12.34` 尝试转账。把 Steve 换成实际玩家名。
 4. 需要修改规则时，停服编辑 `plugins/HotcocoEconomy/config.yml`，再完整启动。修改前请备份。

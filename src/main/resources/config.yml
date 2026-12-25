@@ -1,4 +1,4 @@
-# HotcocoEconomy 0.1 · 修改后完整重启。金额用引号包住，保留精度。
+# HotcocoEconomy 0.2 · 修改后完整重启。金额用引号包住，保留精度。
 # 默认库沿用 HotcocoAPI。调整 default-sql 前务必备份并迁移数据。
 default-currency: coin
 # 例 world-defaults: {world_nether: point}。切换世界只改变省略币种时的选择。
@@ -6,6 +6,11 @@ world-defaults: {}
 page-size: 10
 allow-offline-pay: true
 prefix: '钱包'
+
+# 只启用下列短命令，去掉某个名称即可关闭它。写 [] 只保留统一入口。
+# 老配置不含此项时默认启用全部。与现有命令重名时跳过，不覆盖。
+# 发钱用 /hotcoco economy give，列出币种用 /hotcoco economy list。
+shortcuts: [money, eco, balance, bal, pay, pay_coco, top, baltop, history, settings, set, take, receipt]
 
 # 复制一段即可增加币种。编号用小写英文开头，可带数字、下划线、短横线。
 # 同一编号一旦使用就不能改小数位。改显示名请改 name，改编号会产生新钱包。

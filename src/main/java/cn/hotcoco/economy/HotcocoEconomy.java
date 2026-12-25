@@ -1,8 +1,10 @@
 package cn.hotcoco.economy;
 
 import cn.hotcoco.api.HotcocoAPI;
+import cn.hotcoco.api.command.HelpTopic;
 import cn.hotcoco.api.command.HotcocoCommand;
 import cn.hotcoco.api.command.Registration;
+import cn.hotcoco.api.text.Gradient;
 import cn.hotcoco.economy.api.*;
 import cn.hotcoco.economy.command.*;
 import cn.hotcoco.economy.config.Settings;
@@ -28,22 +30,32 @@ import java.util.logging.Level;
 public final class HotcocoEconomy extends JavaPlugin implements Listener, HotcocoCommand {
     private Settings config;
     private Registration registration;
+    private ShortcutCommands shortcuts;
+    private Component prefix;
     private OnlinePlayers players;
     private Ledger ledger;
     private volatile WalletCommands commands;
 
     @Override public void onEnable() {
         try {
-            saveDefaultConfig();
-            config = Settings.read(Files.readString(getDataFolder().toPath().resolve("config.yml")));
             if (!getServer().getPluginManager().isPluginEnabled("HotcocoAPI"))
-                throw new IllegalStateException("请先安装并启用 HotcocoAPI 0.2.0");
+                throw new IllegalStateException("请先安装并启用 HotcocoAPI 0.3.0");
             HotcocoAPI api = getServer().getServicesManager().load(HotcocoAPI.class);
             if (api == null) throw new IllegalStateException("HotcocoAPI 尚未提供服务，请检查前置的启动日志");
+            // 旧版前置也能注册子指令，但没有交互帮助。先检查再读取新版类型。
+            try { HotcocoCommand.class.getMethod("help"); }
+            catch (NoSuchMethodException missing) {
+                throw new IllegalStateException("请先把 HotcocoAPI 升级到 0.3.0，再启动经济插件");
+            }
+            saveDefaultConfig();
+            config = Settings.read(Files.readString(getDataFolder().toPath().resolve("config.yml")));
+            prefix = Gradient.BRAND.text("[" + config.prefix() + "] ");
             var db = api.databases(this).sql();
             if (!db.enabled()) throw new IllegalStateException("HotcocoAPI 的默认数据库未启用");
             registration = api.commands().register(this, WalletCommands.FEATURE, "钱包、转账和排行榜",
-                    "hotcocoeconomy.use", this);
+                    WalletAction.USE, this);
+            shortcuts = new ShortcutCommands(this);
+            shortcuts.register(config.shortcuts());
             getServer().getPluginManager().registerEvents(this, this);
             Ledger.open(db, config).whenComplete((service, error) -> {
                 if (!isEnabled()) return;
@@ -83,8 +95,12 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
             getServer().getPluginManager().disablePlugin(this);
     }
 
+    @Override public String helpTitle() { return "热可可钱包"; }
+    @Override public List<HelpTopic> help() { return WalletAction.topics(); }
+
     @Override public void onDisable() {
         commands = null;
+        if (shortcuts != null) shortcuts.close();
         if (registration != null) {
             registration.close();
             registration = null;
@@ -110,6 +126,10 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
     @Override public void execute(CommandSender sender, List<String> args) {
         var router = commands;
         if (router == null) { send(sender, "正在准备钱包，请稍候"); return; }
+        if (args.isEmpty() && !(sender instanceof Player)) {
+            shortcuts.showHelp(sender);
+            return;
+        }
         Caller who = caller(sender);
         if (who.player() != null && !players.ready(who.player().playerId())) {
             send(sender, "钱包尚未就绪，请稍后再试。持续失败请联系服主。");
@@ -144,8 +164,7 @@ public final class HotcocoEconomy extends JavaPlugin implements Listener, Hotcoc
 
     private void send(CommandSender target, String text) {
         if (!isEnabled()) return;
-        Component message = Component.text("[" + config.prefix() + "] ", NamedTextColor.GOLD)
-                .append(Component.text(text, NamedTextColor.WHITE));
+        Component message = prefix.append(Component.text(text, NamedTextColor.WHITE));
         Runnable deliver = () -> ((Audience) target).sendMessage(message);
         if (target instanceof Player player) player.getScheduler().run(this, task -> deliver.run(), null);
         else getServer().getGlobalRegionScheduler().execute(this, deliver);

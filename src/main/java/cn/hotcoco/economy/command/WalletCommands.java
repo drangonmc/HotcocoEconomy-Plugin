@@ -20,8 +20,6 @@ public final class WalletCommands {
     private static final List<String> SWITCHES = List.of("on", "off");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
-    private static final List<String> ACTIONS = List.of("balance", "list", "pay", "top", "settings", "history",
-            "help", "give", "take", "set", "receipt");
     private final Economy economy;
     private final Settings config;
     private final Payments payments;
@@ -32,23 +30,18 @@ public final class WalletCommands {
         this.payments = new Payments(economy, config, online);
     }
 
-    private static boolean permitted(Caller caller, String action) {
-        if (!caller.allowed("use")) return false;
-        return switch (action) {
-            case "give", "take", "set", "receipt" -> caller.allowed("admin." + action);
-            case "pay", "settings", "history" -> caller.player() != null && caller.allowed(action);
-            case "top" -> caller.allowed("top");
-            default -> true;
-        };
+    private static boolean permitted(Caller caller, String name) {
+        WalletAction action = WalletAction.find(name);
+        // 兼容在 economy 后直接填玩家名，具体目标权限在 balance 中判断。
+        return action == null ? caller.allowed("use") : action.allowed(caller);
     }
 
     public CompletableFuture<Reply> run(Caller caller, String... args) {
         try {
-            String action = args.length == 0 ? (caller.player() == null ? "help" : "balance")
+            String action = args.length == 0 ? "balance"
                     : args[0].toLowerCase(Locale.ROOT);
             if (!permitted(caller, action)) return reply("没有权限或需要玩家身份");
             return switch (action) {
-                case "help" -> reply(help(caller));
                 case "list" -> reply(list(caller));
                 case "balance" -> balance(caller, args);
                 case "top" -> top(caller, args);
@@ -202,23 +195,10 @@ public final class WalletCommands {
         return ROOT + (caller.canViewOthers() ? " balance [玩家或 @s] [币种]" : " balance [@s] [币种]");
     }
 
-    private String help(Caller caller) {
-        var text = new StringJoiner("\n").add(balanceUsage(caller) + " · 查余额")
-                .add(ROOT + " list · 币种和转账额度");
-        if (permitted(caller, "pay")) text.add(ROOT + " pay <玩家> <金额> [币种] · 转账");
-        if (permitted(caller, "top")) text.add(ROOT + " top [币种] [页码] · 排行榜");
-        if (permitted(caller, "settings")) text.add(ROOT + " settings · 收款和通知设置");
-        if (permitted(caller, "history")) text.add(ROOT + " history [页码] · 我的收支");
-        for (String action : List.of("give", "take", "set"))
-            if (permitted(caller, action)) text.add(ROOT + " " + action + " <玩家> <金额> [币种] · "
-                    + switch (action) { case "give" -> "发钱"; case "take" -> "扣钱"; default -> "设定余额"; });
-        if (permitted(caller, "receipt")) text.add(ROOT + " receipt <流水号> · 核对交易");
-        return text.toString();
-    }
-
     /** 前置负责前缀匹配。仅在需要并允许补全目标名时读取在线名单。 */
     public List<String> suggest(Caller caller, List<String> args, Supplier<List<String>> onlineNames) {
-        if (args.size() <= 1) return ACTIONS.stream().filter(a -> permitted(caller, a)).toList();
+        // 动作名和帮助均由前置依据 HelpTopic 补全。
+        if (args.size() <= 1) return List.of();
         String action = args.getFirst().toLowerCase(Locale.ROOT);
         if (!permitted(caller, action)) return List.of();
         return switch (action) {

@@ -1,6 +1,8 @@
 package cn.hotcoco.economy;
 
 import cn.hotcoco.economy.api.Account;
+import cn.hotcoco.economy.command.WalletAction;
+import cn.hotcoco.economy.command.Shortcut;
 import cn.hotcoco.economy.command.Caller;
 import cn.hotcoco.economy.command.WalletCommands;
 import cn.hotcoco.economy.config.Settings;
@@ -58,8 +60,14 @@ class CommandContractTest {
     }
 
     @Test void allHelpAndUsageHintsUseTheSameRoot() {
-        String help = run(op, "help");
-        for (String line : help.lines().toList()) assertTrue(line.startsWith(ROOT + " "), line);
+        assertEquals(Set.of("balance", "list", "pay", "top", "settings", "history", "give", "take", "set", "receipt"),
+                WalletAction.topics().stream().map(topic -> topic.name()).collect(java.util.stream.Collectors.toSet()));
+        for (var topic : WalletAction.topics()) {
+            assertFalse(topic.summary().isBlank());
+            assertFalse(topic.details().isBlank());
+            assertFalse(topic.permission().isBlank());
+            if (!topic.name().equals("list")) assertFalse(topic.arguments().isBlank());
+        }
         for (String action : List.of("pay", "give", "take", "set", "receipt"))
             assertTrue(run(op, action).contains(ROOT + " " + action));
         assertTrue(run(op, "settings").contains(ROOT + " settings"));
@@ -74,12 +82,12 @@ class CommandContractTest {
         var blocked = player("admin.give", "pay");
         assertTrue(tab(blocked, "").isEmpty());
         assertTrue(run(blocked, "give", "Bob", "1").contains("没有权限"));
-        assertTrue(tab(limited, "").contains("give"));
-        assertTrue(run(limited, "help").contains(ROOT + " give"));
+        assertTrue(tab(limited, "give", "").contains("Bob"));
+        assertTrue(WalletAction.GIVE.allowed(limited));
         for (String action : List.of("set", "take", "receipt", "pay", "history", "top", "settings")) {
             assertFalse(tab(limited, "").contains(action));
             assertTrue(tab(limited, action, "").isEmpty());
-            assertFalse(run(limited, "help").contains(ROOT + " " + action));
+            assertFalse(WalletAction.find(action).allowed(limited));
             assertTrue(run(limited, action, "Bob", "8").contains("没有权限"));
         }
         assertEquals(10000, ledger.balance(bob, "coin").join());
@@ -114,7 +122,7 @@ class CommandContractTest {
         assertEquals(List.of("@s"), tab(selfOnly, "balance", ""));
         assertTrue(tab(selfOnly, "balance", "Bob", "").isEmpty());
         assertTrue(run(selfOnly, "Bob").contains("没有权限"));
-        assertFalse(run(selfOnly, "help").contains("玩家或"));
+        assertFalse(run(selfOnly, "balance", "@s", "coin", "extra").contains("玩家或"));
         var viewer = player("use", "others", "pay", "top", "settings");
         assertEquals(List.of("coin"), tab(viewer, "balance", "Bob", ""));
         assertEquals(List.of("coin", "point"), tab(viewer, "balance", "@s", ""));
@@ -124,5 +132,43 @@ class CommandContractTest {
         assertEquals(List.of("coin"), tab(viewer, "top", ""));
         assertTrue(tab(viewer, "settings", "typo", "").isEmpty());
         assertTrue(tab(viewer, "pay", "Alice", "1", "").isEmpty());
+    }
+
+    @Test void approvedShortcutsForwardArgumentsWithoutParsingAmountsOrRewritingNames() {
+        assertArrayEquals(new String[]{"economy", "pay", "Bob", "1.05", "coin"},
+                Shortcut.PAY.forward("Bob", "1.05", "coin"));
+        assertArrayEquals(Shortcut.PAY.forward("Bob", "10"), Shortcut.PAY_COCO.forward("Bob", "10"));
+        assertArrayEquals(new String[]{"economy", "help", "pay"}, Shortcut.PAY.forward("help"));
+        assertArrayEquals(new String[]{"economy", "pay", "Help", "1"}, Shortcut.PAY.forward("Help", "1"));
+        assertArrayEquals(new String[]{"economy", "help", "search", "转账"},
+                Shortcut.MONEY.forward("help", "search", "转账"));
+        assertArrayEquals(new String[]{"economy", "set", "Bob", "0"}, Shortcut.SET.forward("Bob", "0"));
+        assertArrayEquals(new String[]{"economy", "history", ""}, Shortcut.HISTORY.forward(""));
+        assertFalse(Shortcut.SET.action().allowed(player("use", "pay")));
+        assertFalse(Shortcut.PAY.action().allowed(player("pay")));
+        assertTrue(Shortcut.PAY.action().allowed(player("use", "pay")));
+        assertTrue(Shortcut.SET.action().allowed(op));
+    }
+
+    @Test void allShortcutNamesAreDistinctAndDoNotIncludeServerCommands() {
+        var names = java.util.Arrays.stream(Shortcut.values()).map(Shortcut::label).toList();
+        assertEquals(13, Set.copyOf(names).size());
+        assertTrue(java.util.Collections.disjoint(names, Set.of("hotcoco", "help", "give", "list")));
+        for (var entry : Shortcut.values()) {
+            String[] forwarded = entry.forward();
+            assertEquals("economy", forwarded[0]);
+            if (entry.action() != null) assertEquals(entry.action(), WalletAction.find(forwarded[1]));
+        }
+    }
+
+    @Test void oldConfigsGetShortcutsAndAnEmptySelectionDisablesOnlyShortcuts() throws Exception {
+        String yaml = SettingsTest.defaults().replaceAll("(?m)^shortcuts:.*$", "");
+        assertEquals(13, Settings.read(yaml).shortcuts().size());
+        assertTrue(Settings.read(yaml + "\nshortcuts: []").shortcuts().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> Settings.read(yaml + "\nshortcuts: [null]"));
+        assertEquals(Set.of(Shortcut.PAY, Shortcut.SET),
+                Settings.read(yaml + "\nshortcuts: [pay, set]").shortcuts());
+        for (String name : List.of("hotcoco", "help", "give", "list", "notapproved"))
+            assertThrows(IllegalArgumentException.class, () -> Settings.read(yaml + "\nshortcuts: [" + name + "]"));
     }
 }
